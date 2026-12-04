@@ -18,7 +18,11 @@ jobs:
         run: |
           mkdir -p twa/app/src/main/res/mipmap-xxxhdpi twa/app/src/main/res/values
           cd twa
-          echo "include ':app'" > settings.gradle
+          cat > settings.gradle <<'G'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          G
           cat > build.gradle <<'G'
           plugins { id 'com.android.application' version '8.7.3' apply false }
           G
@@ -79,7 +83,8 @@ jobs:
         run: |
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/talabi.jks"
           export KS_PATH="$RUNNER_TEMP/talabi.jks"
-          gradle --no-daemon assembleRelease
+          gradle wrapper --gradle-version 8.9
+          ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk ../Talabi.apk
       - name: Release
         env:

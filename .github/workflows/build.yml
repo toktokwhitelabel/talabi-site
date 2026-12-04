@@ -1,0 +1,89 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/build.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Create project
+        run: |
+          mkdir -p twa/app/src/main/res/mipmap-xxxhdpi twa/app/src/main/res/values
+          cd twa
+          echo "include ':app'" > settings.gradle
+          cat > build.gradle <<'G'
+          plugins { id 'com.android.application' version '8.7.3' apply false }
+          G
+          cat > app/build.gradle <<'G'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.waadtech.talabi'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.waadtech.talabi'
+              minSdk 21
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+            signingConfigs {
+              release {
+                storeFile file(System.getenv('KS_PATH'))
+                storePassword System.getenv('KS_PASS')
+                keyAlias 'talabi'
+                keyPassword System.getenv('KS_PASS')
+              }
+            }
+            buildTypes { release { signingConfig signingConfigs.release } }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+          }
+          dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
+          G
+          cat > app/src/main/AndroidManifest.xml <<'G'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="طلابي" android:icon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:supportsRtl="true" android:allowBackup="true">
+              <meta-data android:name="asset_statements" android:resource="@string/asset_statements"/>
+              <activity android:name="com.google.androidbrowserhelper.trusted.LauncherActivity" android:exported="true" android:alwaysRetainTaskState="true">
+                <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://toktokwhitelabel.github.io/talabi/index.html"/>
+                <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/colorPrimary"/>
+                <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR" android:resource="@color/colorPrimary"/>
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+                <intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="toktokwhitelabel.github.io" android:pathPrefix="/talabi/"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          G
+          cat > app/src/main/res/values/values.xml <<'G'
+          <resources>
+            <color name="colorPrimary">#0B2259</color>
+            <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar"><item name="colorPrimary">@color/colorPrimary</item></style>
+            <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"android_app\",\"package_name\":\"com.waadtech.talabi\",\"sha256_cert_fingerprints\":[\"9B:E9:3E:2D:B6:A7:35:A2:BB:D0:C0:1A:B2:DB:3F:47:97:F0:31:6D:7D:DD:DB:90:C7:9A:45:90:FC:91:B7:12\"]}}]</string>
+          </resources>
+          G
+          curl -sL https://toktokwhitelabel.github.io/talabi/icon-192.png -o app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+      - name: Build
+        working-directory: twa
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_B64: ${{ secrets.KS_B64 }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/talabi.jks"
+          export KS_PATH="$RUNNER_TEMP/talabi.jks"
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../Talabi.apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete v1 --yes --cleanup-tag || true
+          gh release create v1 Talabi.apk --title "طلابي - تطبيق أندرويد" --notes "تنزيل تطبيق طلابي لأندرويد"

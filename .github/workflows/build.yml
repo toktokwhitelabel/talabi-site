@@ -23,6 +23,7 @@ jobs:
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           include ':app'
           G
+          echo 'android.useAndroidX=true' > gradle.properties
           cat > build.gradle <<'G'
           plugins { id 'com.android.application' version '8.7.3' apply false }
           G
